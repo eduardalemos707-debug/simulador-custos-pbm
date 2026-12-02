@@ -435,3 +435,49 @@ with aba3:
         * **Ponto de Equilíbrio (CVL):** volume mínimo de vendas (*PE em quantidade*) ou faturamento (*PE em valor*) necessário para que o resultado seja zero (`Receita = Custos Variáveis + Custos Fixos`). O *PE sem depreciação* desconsidera o gasto não desembolsável de depreciação.
         """
     )
+
+    st.divider()
+    st.subheader("Memórias de Cálculo Aplicadas")
+
+    st.markdown("#### 1. Rateio de Refrigeração (Frigobar)")
+    st.markdown(
+        """
+        * **Percentual de cubagem:** `(Qtd. média p/ cubagem × Volume por unidade) ÷ Capacidade do frigobar`
+        * **Energia do equipamento (R$/mês):** `Consumo mensal (kWh) × Tarifa de energia (R$/kWh)`
+        * **Parcelas rateadas (energia, manutenção e depreciação):** `Valor mensal do gasto × Percentual de cubagem`
+        * **Custo total de refrigeração:** `Energia rateada + Manutenção rateada + Depreciação rateada`
+        """
+    )
+
+    st.markdown("#### 2. Rateio de Mão de Obra Operacional")
+    st.markdown(
+        """
+        * **Custo-hora da equipe:** `Folha mensal da equipe ÷ Jornada mensal por pessoa`
+        * **Horas dedicadas no mês:** `(Vendas × Tempo de atendimento ÷ 60) + (Entradas × Tempo de recebimento ÷ 60)`
+        * **Mão de obra rateada:** `Horas totais × Custo-hora da equipe`
+        """
+    )
+
+    st.markdown("#### 3. Margem, Custos Fixos e Resultados")
+    st.markdown(
+        """
+        * **Custos fixos apropriados:** `Custo de refrigeração + Mão de obra rateada`
+        * **Receita líquida:** `Vendas no mês × Preço líquido PBM`
+        * **Custos variáveis totais:** `(Vendas no mês × CMV unitário) + (Vendas no mês × Embalagem unitária)`
+        * **Margem de contribuição:** `Receita líquida − Custos variáveis totais`
+        * **Resultado (Custeio Variável):** `Margem de contribuição − Custos fixos apropriados`
+        * **Custo fixo unitário (Absorção):** `Custos fixos apropriados ÷ Base de rateio` (onde a base prioriza *Entradas no mês* quando `> 0`)
+        * **Custos fixos no estoque final:** `Custo fixo unitário (Absorção) × Estoque final`
+        * **Resultado (Custeio por Absorção):** `Margem de contribuição − (Custo fixo unitário [Absorção] × Vendas no mês)`
+        """
+    )
+
+    st.markdown("#### 4. Ponto de Equilíbrio e Margem de Segurança (CVL)")
+    st.markdown(
+        """
+        * **PE em quantidade:** `Custos fixos apropriados ÷ Margem de contribuição unitária`
+        * **PE em valor (R$):** `Custos fixos apropriados ÷ (Margem de contribuição % ÷ 100)`
+        * **PE sem depreciação:** `(Custos fixos apropriados − Depreciação rateada) ÷ Margem de contribuição unitária`
+        * **Margem de segurança operacional:** `Vendas no mês − PE em quantidade`
+        """
+    )
