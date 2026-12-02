@@ -32,6 +32,18 @@ PADRAO_ITEM = {
 }
 
 
+def fmt_brl(valor: float) -> str:
+    sinal = "-" if valor < 0 else ""
+    absoluto = abs(valor)
+    inteiro, centavos = f"{absoluto:,.2f}".split(".")
+    inteiro_br = inteiro.replace(",", ".")
+    return f"{sinal}R$ {inteiro_br},{centavos}"
+
+
+def fmt_pct(valor: float) -> str:
+    return f"{valor:.1f}".replace(".", ",") + "%"
+
+
 def calcular_custeio(fixos: dict, item: dict) -> dict:
     percentual_cubagem = (
         (item["qtd_media_cubagem"] * item["volume_item_litros"])
@@ -80,6 +92,10 @@ def calcular_custeio(fixos: dict, item: dict) -> dict:
     custos_fixos_estoque_final = custo_fixo_unit_absorcao * item["estoque_final"]
     resultado_absorcao = margem_contribuicao - custos_fixos_absorvidos_vendas
 
+    ponto_equilibrio_un = (
+        custos_fixos_apropriados / margem_unitaria if margem_unitaria > 0 else None
+    )
+
     return {
         "percentual_cubagem": percentual_cubagem,
         "custo_refrigeracao": custo_refrigeracao,
@@ -97,15 +113,16 @@ def calcular_custeio(fixos: dict, item: dict) -> dict:
         "resultado_variavel": resultado_variavel,
         "custos_fixos_estoque_final": custos_fixos_estoque_final,
         "resultado_absorcao": resultado_absorcao,
+        "ponto_equilibrio_un": ponto_equilibrio_un,
     }
 
 
 def exibir_diagnostico(res: dict):
     if res["resultado_variavel"] < 0 and res["margem_contribuicao"] > 0:
         st.warning(
-            f"**Atenção:** O item gera margem de **R$ {res['margem_unitaria']:.2f}/un.**, mas os custos fixos "
-            f"apropriados (**R$ {res['custos_fixos_apropriados']:.2f}**, com destaque para mão de obra de "
-            f"**R$ {res['mao_de_obra_rateada_rs']:.2f}**) superam a margem total no período."
+            f"**Atenção:** O item gera margem de **{fmt_brl(res['margem_unitaria'])}/un.**, mas os custos fixos "
+            f"apropriados (**{fmt_brl(res['custos_fixos_apropriados'])}**, com mão de obra de "
+            f"**{fmt_brl(res['mao_de_obra_rateada_rs'])}**) superam a margem total no período."
         )
     elif res["resultado_variavel"] < 0:
         st.error(
@@ -120,7 +137,7 @@ def exibir_diagnostico(res: dict):
 
 
 def exibir_graficos(item: dict, res: dict):
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4))
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2))
     fig.suptitle(f"Análise Visual — {item['nome_item']}", fontsize=11, fontweight="bold")
 
     categorias = ["CMV", "Embalagem", "Mão de Obra", "Frigobar"]
@@ -130,13 +147,22 @@ def exibir_graficos(item: dict, res: dict):
         res["mao_de_obra_rateada_rs"],
         res["custo_refrigeracao"],
     ]
+    max_v1 = max(valores) if valores else 1.0
     barras1 = ax1.bar(categorias, valores, color=["#4C72B0", "#55A868", "#DD8452", "#8172B3"])
     ax1.set_title("Composição dos Custos e Gastos (R$)")
     ax1.set_ylabel("R$")
+    ax1.set_ylim(0, max_v1 * 1.18 if max_v1 > 0 else 10)
     ax1.grid(axis="y", linestyle="--", alpha=0.4)
     for b in barras1:
         h = b.get_height()
-        ax1.text(b.get_x() + b.get_width() / 2, h + 15, f"R$ {h:.0f}", ha="center", va="bottom", fontsize=8)
+        ax1.text(
+            b.get_x() + b.get_width() / 2,
+            h + (max_v1 * 0.02),
+            fmt_brl(h),
+            ha="center",
+            va="bottom",
+            fontsize=8,
+        )
 
     labels_2 = ["Custeio\nVariável", "Custeio por\nAbsorção", "Fixo no\nEstoque Final"]
     valores_2 = [
@@ -144,24 +170,44 @@ def exibir_graficos(item: dict, res: dict):
         res["resultado_absorcao"],
         res["custos_fixos_estoque_final"],
     ]
+    min_v2 = min(valores_2 + [0.0])
+    max_v2 = max(valores_2 + [0.0])
+    amp_v2 = max(max_v2 - min_v2, 1.0)
     barras2 = ax2.bar(labels_2, valores_2, color=["#2A9D8F", "#264653", "#E9C46A"])
     ax2.axhline(0, color="black", linewidth=0.8)
     ax2.set_title("Resultados e Custo no Estoque (R$)")
     ax2.set_ylabel("R$")
+    ax2.set_ylim(min_v2 - amp_v2 * 0.16, max_v2 + amp_v2 * 0.16)
     ax2.grid(axis="y", linestyle="--", alpha=0.4)
     for b in barras2:
         h = b.get_height()
-        offset = 15 if h >= 0 else -35
-        ax2.text(b.get_x() + b.get_width() / 2, h + offset, f"R$ {h:.2f}", ha="center", va="bottom", fontsize=8)
+        if h >= 0:
+            ax2.text(
+                b.get_x() + b.get_width() / 2,
+                h + (amp_v2 * 0.02),
+                fmt_brl(h),
+                ha="center",
+                va="bottom",
+                fontsize=8,
+            )
+        else:
+            ax2.text(
+                b.get_x() + b.get_width() / 2,
+                h - (amp_v2 * 0.02),
+                fmt_brl(h),
+                ha="center",
+                va="top",
+                fontsize=8,
+            )
 
     plt.tight_layout()
     st.pyplot(fig)
+    plt.close(fig)
 
 
 st.title("Diagnóstico de Custos • Medicamentos Termolábeis (PBM)")
 st.caption("Ferramenta de apoio gerencial para avaliar margem, rateio de estrutura e estoque.")
 
-# Barra lateral: Parâmetros fixos da estrutura
 with st.sidebar:
     st.header("Parâmetros Fixos da Loja")
     st.caption("Frigobar, manutenção rotineira e base da equipe.")
@@ -188,6 +234,8 @@ with aba1:
         entradas_mes = st.number_input("Entradas no mês (un.)", min_value=0, value=PADRAO_ITEM["entradas_mes"], step=1)
         vendas_mes = st.number_input("Vendas no mês (un.)", min_value=0, value=PADRAO_ITEM["vendas_mes"], step=1)
         estoque_final = st.number_input("Estoque final (un.)", min_value=0, value=PADRAO_ITEM["estoque_final"], step=1)
+        if vendas_mes > entradas_mes:
+            st.caption("⚠️ Vendas maiores que entradas (considere estoque inicial anterior).")
     with col_e3:
         qtd_media_cubagem = st.number_input("Qtd. média p/ cubagem (un.)", min_value=0.0, value=PADRAO_ITEM["qtd_media_cubagem"], step=0.5)
         volume_item_litros = st.number_input("Volume por unidade (L)", min_value=0.0, value=PADRAO_ITEM["volume_item_litros"], step=0.01)
@@ -212,15 +260,24 @@ with aba1:
     st.divider()
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Receita Líquida", f"R$ {res['receita_liquida']:.2f}")
-    k2.metric("Margem de Contribuição", f"R$ {res['margem_contribuicao']:.2f}", f"{res['margem_pct']:.1f}%")
-    k3.metric("Custeio Variável", f"R$ {res['resultado_variavel']:.2f}")
-    k4.metric("Custeio por Absorção", f"R$ {res['resultado_absorcao']:.2f}", f"Estoque: R$ {res['custos_fixos_estoque_final']:.2f}")
+    k1.metric("Receita Líquida", fmt_brl(res["receita_liquida"]))
+    k2.metric("Margem de Contribuição", fmt_brl(res["margem_contribuicao"]), fmt_pct(res["margem_pct"]))
+    k3.metric("Custeio Variável", fmt_brl(res["resultado_variavel"]))
+    k4.metric("Custeio por Absorção", fmt_brl(res["resultado_absorcao"]), f"Estoque: {fmt_brl(res['custos_fixos_estoque_final'])}")
 
     exibir_diagnostico(res)
+
+    pe_texto = (
+        f"{res['ponto_equilibrio_un']:.1f} un.".replace(".", ",")
+        if res["ponto_equilibrio_un"] is not None
+        else "N/A (margem unitária ≤ 0)"
+    )
     st.caption(
-        f"Rateios aplicados: Cubagem = **{res['percentual_cubagem']*100:.2f}%** (Refrigeração: R$ {res['custo_refrigeracao']:.2f}) | "
-        f"Tempo dedicado = **{res['horas_totais']:.2f}h** (Mão de obra: R$ {res['mao_de_obra_rateada_rs']:.2f})"
+        f"Rateios aplicados: Cubagem = **{fmt_pct(res['percentual_cubagem'] * 100)}** "
+        f"(Refrigeração: {fmt_brl(res['custo_refrigeracao'])}) | "
+        f"Tempo dedicado = **{res['horas_totais']:.2f}h** "
+        f"(Mão de obra: {fmt_brl(res['mao_de_obra_rateada_rs'])}) | "
+        f"Ponto de equilíbrio operacional = **{pe_texto}**"
     )
     exibir_graficos(item_atual, res)
 
@@ -228,31 +285,30 @@ with aba2:
     st.subheader("Simulação Rápida: Cenário Atual vs. 'E se...'")
     c_sim1, c_sim2 = st.columns(2)
     with c_sim1:
-        vendas_sim = st.number_input("Simular vendas no mês (un.)", min_value=0, value=2, step=1)
+        vendas_sim = st.number_input("Simular vendas no mês (un.)", min_value=0, value=max(0, int(vendas_mes) - 2), step=1)
     with c_sim2:
-        tempo_atend_sim = st.number_input("Simular tempo de atendimento por venda (min)", min_value=0.0, value=20.0, step=1.0)
+        tempo_atend_sim = st.number_input("Simular tempo de atendimento por venda (min)", min_value=0.0, value=float(tempo_atendimento_min) + 10.0, step=1.0)
 
-    item_base_comp = PADRAO_ITEM.copy()
-    item_sim = PADRAO_ITEM.copy()
-    item_sim["nome_item"] = f"{PADRAO_ITEM['nome_item']} (Cenário 'E se...')"
+    item_sim = item_atual.copy()
+    item_sim["nome_item"] = f"{item_atual['nome_item']} (Cenário 'E se...')"
     item_sim["vendas_mes"] = vendas_sim
-    item_sim["estoque_final"] = max(0, item_sim["entradas_mes"] - vendas_sim)
+    item_sim["estoque_final"] = max(0, int(item_sim["entradas_mes"]) - int(vendas_sim))
     item_sim["tempo_atendimento_min"] = tempo_atend_sim
 
-    res_base = calcular_custeio(fixos, item_base_comp)
+    res_base = calcular_custeio(fixos, item_atual)
     res_sim = calcular_custeio(fixos, item_sim)
 
     col_a, col_b = st.columns(2)
     with col_a:
-        st.markdown("#### Referência (Ozivy Base)")
-        st.write(f"**Margem de Contribuição:** R$ {res_base['margem_contribuicao']:.2f}")
-        st.write(f"**Custeio Variável:** R$ {res_base['resultado_variavel']:.2f}")
-        st.write(f"**Custeio por Absorção:** R$ {res_base['resultado_absorcao']:.2f}")
+        st.markdown(f"#### Base Atual ({item_atual['nome_item']})")
+        st.write(f"**Margem de Contribuição:** {fmt_brl(res_base['margem_contribuicao'])}")
+        st.write(f"**Custeio Variável:** {fmt_brl(res_base['resultado_variavel'])}")
+        st.write(f"**Custeio por Absorção:** {fmt_brl(res_base['resultado_absorcao'])}")
     with col_b:
         st.markdown("#### Cenário Simulado")
-        st.write(f"**Margem de Contribuição:** R$ {res_sim['margem_contribuicao']:.2f}")
-        st.write(f"**Custeio Variável:** R$ {res_sim['resultado_variavel']:.2f}")
-        st.write(f"**Custeio por Absorção:** R$ {res_sim['resultado_absorcao']:.2f}")
+        st.write(f"**Margem de Contribuição:** {fmt_brl(res_sim['margem_contribuicao'])}")
+        st.write(f"**Custeio Variável:** {fmt_brl(res_sim['resultado_variavel'])}")
+        st.write(f"**Custeio por Absorção:** {fmt_brl(res_sim['resultado_absorcao'])}")
 
 with aba3:
     st.subheader("Como ler os resultados sem complicação")
